@@ -44,19 +44,29 @@ const db = mysql.createPool({
 
 // --- RUTAS ---
 
-// Subir Imagen
-app.post('/upload', upload.single('image'), async (req, res) => {
-    if (!req.file) return res.status(400).send('No file uploaded');
+app.post('/upload', upload.array('images'), async (req, res) => {
+    // Si no hay archivos, error
+    if (!req.files || req.files.length === 0) {
+        return res.status(400).send('No files uploaded');
+    }
 
     const { category_id } = req.body;
-
-    // La URL que guardamos en BD debe coincidir con el 'app.use' estático de arriba
-    const webUrl = `/fotos-xv/${req.file.filename}`;
+    const catId = category_id || 1; // Default categoría 1 si no envían nada
 
     try {
-        await db.query('INSERT INTO images (url, category_id) VALUES (?, ?)', [webUrl, category_id || 1]);
-        res.json({ success: true, url: webUrl });
+        // Preparamos todas las inserciones a la BD en paralelo
+        const insertPromises = req.files.map(file => {
+            const webUrl = `/fotos-xv/${file.filename}`;
+            // Retornamos la promesa de la query
+            return db.query('INSERT INTO images (url, category_id) VALUES (?, ?)', [webUrl, catId]);
+        });
+
+        // Esperamos a que TODAS se guarden en MySQL
+        await Promise.all(insertPromises);
+
+        res.json({ success: true, count: req.files.length, message: "Imágenes guardadas" });
     } catch (err) {
+        console.error(err);
         res.status(500).json({ error: err.message });
     }
 });
