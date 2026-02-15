@@ -32,7 +32,10 @@ const storage = multer.diskStorage({
         cb(null, uniqueSuffix + path.extname(file.originalname));
     }
 });
-const upload = multer({ storage: storage });
+const upload = multer({
+    storage: storage,
+    limits: { fileSize: 50 * 1024 * 1024 } // Límite de 50MB por foto (opcional pero recomendado)
+});
 
 // --- CONEXIÓN DB ---
 const db = mysql.createPool({
@@ -45,28 +48,26 @@ const db = mysql.createPool({
 // --- RUTAS ---
 
 app.post('/upload', upload.array('images'), async (req, res) => {
-    // Si no hay archivos, error
+
+    // Si llega vacío o undefined
     if (!req.files || req.files.length === 0) {
+        console.log("No llegaron archivos");
         return res.status(400).send('No files uploaded');
     }
 
     const { category_id } = req.body;
-    const catId = category_id || 1; // Default categoría 1 si no envían nada
+    const catId = category_id || 1;
 
     try {
-        // Preparamos todas las inserciones a la BD en paralelo
         const insertPromises = req.files.map(file => {
             const webUrl = `/fotos-xv/${file.filename}`;
-            // Retornamos la promesa de la query
             return db.query('INSERT INTO images (url, category_id) VALUES (?, ?)', [webUrl, catId]);
         });
 
-        // Esperamos a que TODAS se guarden en MySQL
         await Promise.all(insertPromises);
-
-        res.json({ success: true, count: req.files.length, message: "Imágenes guardadas" });
+        res.json({ success: true, count: req.files.length });
     } catch (err) {
-        console.error(err);
+        console.error("Error SQL:", err);
         res.status(500).json({ error: err.message });
     }
 });
