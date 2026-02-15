@@ -105,6 +105,53 @@ app.put('/images/:id/toggle-edit', async (req, res) => {
     }
 });
 
+
+// --- RUTAS NUEVAS (COMENTARIOS Y ELIMINAR) ---
+
+// 1. Toggle Solicitud de Eliminación (Parecido al de edición)
+app.put('/images/:id/toggle-delete', async (req, res) => {
+    const { id } = req.params;
+    try {
+        const [rows] = await db.query('SELECT is_deletion_requested FROM images WHERE id = ?', [id]);
+        if (rows.length === 0) return res.status(404).send('Image not found');
+
+        const newState = !rows[0].is_deletion_requested;
+        await db.query('UPDATE images SET is_deletion_requested = ? WHERE id = ?', [newState, id]);
+
+        res.json({ success: true, is_deletion_requested: newState });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// 2. Obtener Comentarios de una imagen
+app.get('/images/:id/comments', async (req, res) => {
+    const { id } = req.params;
+    try {
+        const [rows] = await db.query('SELECT * FROM comments WHERE image_id = ? ORDER BY created_at DESC', [id]);
+        res.json(rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// 3. Publicar un Comentario
+app.post('/images/:id/comments', async (req, res) => {
+    const { id } = req.params;
+    const { author, text } = req.body;
+
+    if (!text) return res.status(400).json({ error: "El comentario no puede estar vacío" });
+
+    try {
+        await db.query('INSERT INTO comments (image_id, author, text) VALUES (?, ?, ?)', [id, author || 'Invitado', text]);
+
+        // Devolvemos el comentario creado para actualizar el frontend rápido
+        res.json({ success: true, comment: { author: author || 'Invitado', text, created_at: new Date() } });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // Iniciar servidor
 app.listen(4000, () => {
     console.log('API corriendo en el puerto 4000');
